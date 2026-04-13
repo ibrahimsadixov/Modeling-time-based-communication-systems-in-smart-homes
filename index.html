@@ -1,0 +1,1135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zaman Bazlı (Time-Triggered) Kommunikasiya Simulyasiyası – Dissertasiya Platforması</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --danger: #dc2626;
+            --danger-hover: #b91c1c;
+            --bg: #f8fafc;
+            --card-bg: #ffffff;
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+            --border: #e2e8f0;
+        }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text-main); margin: 0; padding: 20px; }
+        .layout { display: grid; grid-template-columns: 320px 1fr; gap: 20px; max-width: 1800px; margin: 0 auto; align-items: start; }
+        .sidebar { position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow-y: auto; h2{
+            margin: 0;
+        }}
+        @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } .sidebar { position: static; max-height: none; } }
+        .panel { background: var(--card-bg); padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); border: 1px solid var(--border); }
+        .form-group { margin-bottom: 16px; border: 1px solid var(--border); border-radius: 6px; padding: 0; }
+        .form-group-header { display: flex; justify-content: space-between; align-items: center; cursor: pointer; user-select: none; }
+        .form-group-content { margin-top: 10px; display: block; }
+        .form-group-content.hidden { display: none; }
+        .collapse-btn { background: none; border: none; font-size: 1rem; cursor: pointer; color: var(--text-muted); padding: 0; line-height: 1; }
+        label { display: block; font-size: 0.875rem; font-weight: 600; margin-bottom: 0px; }
+        .help-text { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 4px; display: block; }
+        select, input { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 6px; box-sizing: border-box; }
+        .btn { width: 100%; padding: 8px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; margin-bottom: 5px; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-danger { background: var(--danger); color: white; }
+        .btn-secondary { background: var(--border); color: var(--text-main); }
+        .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+        .stat-box { background: var(--bg); padding: 12px; border-radius: 8px; border: 1px solid var(--border); text-align: center; }
+        .stat-header { display: flex; justify-content: space-between; align-items: center; cursor: pointer; user-select: none; margin-bottom: 4px; }
+        .stat-content.hidden { display: none; }
+        .stat-value { font-size: 1.25rem; font-weight: 700; color: var(--primary); }
+        .stat-label { font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); font-weight: bold; }
+        .charts { display: flex; flex-direction: column; gap: 20px; }
+        .chart-wrapper { border: 1px solid var(--border); border-radius: 8px; padding: 10px; background: var(--bg); }
+        .chart-header { display: flex; justify-content: space-between; align-items: center; cursor: pointer; user-select: none; font-weight: 600; font-size: 0.9rem; color: var(--text-muted); padding-bottom: 10px; }
+        .chart-container { position: relative; height: 300px; width: 100%; transition: height 0.3s; }
+        .chart-container.hidden { height: 0; overflow: hidden; padding: 0; margin: 0; border: none; }
+        #protocol-desc { font-size: 0.85rem; color: var(--text-muted); font-style: italic; margin-bottom: 15px; }
+
+        /* Dropdown Styles */
+        .dropdown { position: relative; display: inline-block; width: 100%; margin-bottom: 10px; }
+        .dropdown-content {
+            display: none; position: absolute; background-color: var(--card-bg);
+            min-width: 100%; box-shadow: 0px 8px 16px 0px rgba(0,0,0,0.2);
+            z-index: 10; border-radius: 6px; border: 1px solid var(--border);
+        }
+        .dropdown-content a {
+            color: var(--text-main); padding: 12px 16px;
+            text-decoration: none; display: block; font-size: 0.875rem;
+        }
+        .dropdown-content a:hover { background-color: var(--bg); border-radius: 6px; }
+        .show { display: block; }
+
+        /* Toast Styles */
+        .toast {
+            visibility: hidden; min-width: 250px; background-color: #10b981;
+            color: #fff; text-align: center; border-radius: 6px; padding: 16px;
+            position: fixed; z-index: 1000; left: 50%; bottom: 30px;
+            transform: translateX(-50%); font-weight: 600;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+            opacity: 0; transition: opacity 0.3s, bottom 0.3s;
+        }
+        .toast.show-toast {
+            visibility: visible; opacity: 1; bottom: 50px;
+        }
+    </style>
+</head>
+<body>
+<div class="layout">
+    <div class="sidebar panel">
+        <h2>Konfiqurasiya</h2>
+        <div class="form-group">
+
+            <div class="form-group-content">
+                <select id="protocolSelect">
+                    <option value="tsn">TSN (Time-Sensitive Networking)</option>
+                    <option value="ttwifi">TTWiFi (Time-Triggered Wi-Fi)</option>
+                    <option value="wirelesshart">WirelessHART (TSCH)</option>
+                    <option value="isa100">ISA100.11a</option>
+                    <option value="lorawan_b">LoRaWAN Class B (time-slotted)</option>
+                    <option value="lorawan_c">LoRaWAN Class C (time-slotted)</option>
+                    <option value="tt_ethernet">TT Ethernet</option>
+                </select>
+                <div id="protocol-desc" style="margin-top: 10px;"></div>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <div class="form-group-header">
+                <label>Baza Gecikməsi (ms)</label>
+            </div>
+            <div class="form-group-content">
+                <input type="number" id="baseLat" step="1">
+            </div>
+        </div>
+
+        <div class="form-group">
+            <div class="form-group-header" ">
+                <label>Jitter Std Kənaraçıxma (ms)</label>
+            </div>
+            <div class="form-group-content">
+                <span class="help-text">Qauss səs-küy variantı</span>
+                <input type="number" id="jitter" step="1">
+            </div>
+        </div>
+
+        <div class="form-group">
+            <div class="form-group-header" ">
+                <label>Paket İtkisi (%)</label>
+            </div>
+            <div class="form-group-content">
+                <input type="number" id="loss" step="0.1" min="0" max="100">
+            </div>
+        </div>
+
+        <div class="form-group">
+            <div class="form-group-header" >
+                <label>Sıçrayış Ehtimalı (%)</label>
+            </div>
+            <div class="form-group-content">
+                <input type="number" id="spikeProb" step="0.1" min="0" max="100">
+            </div>
+        </div>
+
+        <div class="form-group">
+            <div class="form-group-header"">
+                <label>Maksimal Sıçrayış Gecikməsi (ms)</label>
+            </div>
+            <div class="form-group-content">
+                <input type="number" id="spikeMax" step="10">
+            </div>
+        </div>
+
+        <div class="form-group">
+            <div class="form-group-header">
+                <label>Komanda İntervalı (ms)</label>
+            </div>
+            <div class="form-group-content">
+                <input type="number" id="intervalMs" value="1000" step="50" min="50">
+            </div>
+        </div>
+
+        <div class="form-group">
+            <div class="form-group-header">
+                <label>Slot Sayı</label>
+            </div>
+            <div class="form-group-content">
+                <input type="number" id="slotCount" value="16" step="1" min="1">
+            </div>
+        </div>
+        <div class="form-group">
+            <div class="form-group-header">
+                <label>Cycle Time (ms)</label>
+            </div>
+            <div class="form-group-content">
+                <input type="number" id="cycleTime" value="1000" step="10" min="10">
+            </div>
+        </div>
+        <div class="form-group">
+            <div class="form-group-header">
+                <label>Node Sayı</label>
+            </div>
+            <div class="form-group-content">
+                <input type="number" id="nodeCount" value="8" step="1" min="1">
+            </div>
+        </div>
+        <div class="form-group">
+            <div class="form-group-header">
+                <label>Sinxronizasiya Xətası (µs)</label>
+            </div>
+            <div class="form-group-content">
+                <input type="number" id="syncError" value="5" step="1" min="0">
+            </div>
+        </div>
+
+        <button id="btnReset" class="btn btn-secondary">Standartlara Qaytar</button>
+        <button id="btnToggle" class="btn btn-primary">Simulyasiyanı Başlat</button>
+        <button id="btnExport" class="btn btn-secondary">CSV İxrac Et</button>
+
+        <div class="dropdown">
+            <button class="btn btn-secondary dropdown-btn" id="btnDropdown">Mənbə Kodunu Kopyala ▼</button>
+            <div class="dropdown-content" id="myDropdown">
+                <a href="#" data-lang="c">C</a>
+                <a href="#" data-lang="cpp">C++</a>
+                <a href="#" data-lang="csharp">C#</a>
+                <a href="#" data-lang="java">Java</a>
+                <a href="#" data-lang="javascript">JavaScript</a>
+                <a href="#" data-lang="python">Python</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <div class="panel" style="margin-bottom: 20px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <h2 style="margin: 0;">Canlı Şəbəkə Animasiyası</h2>
+                <div style="background: var(--bg); padding: 8px 16px; border-radius: 8px; border: 1px solid var(--border); font-weight: bold; color: var(--primary);">
+                    Determinism Score: <span id="sDeterminism">100.00</span>%
+                </div>
+            </div>
+            <canvas id="animCanvas" height="100" style="width:100%; display:block;"></canvas>
+        </div>
+
+        <div class="panel" style="margin-bottom: 20px;">
+            <h2 style="margin-bottom: 15px;">TDMA Cədvəli (Schedule)</h2>
+            <canvas id="scheduleCanvas" height="60" style="width:100%; display:block; border: 1px solid var(--border); border-radius: 6px;"></canvas>
+        </div>
+
+        <div class="panel" style="margin-bottom: 20px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <h2 style="margin: 0;">Sistem Məhdudiyyətləri və Əlavə Statistikalar</h2>
+            </div>
+            <div class="stats-grid" style="grid-template-columns: repeat(5, 1fr);">
+                <div class="stat-box">
+                    <div class="stat-header" style="justify-content: center;"><span class="stat-label">Energy Consumption</span></div>
+                    <div class="stat-content form-group-content"><div class="stat-value" id="sEnergy" style="color: #f59e0b;">0 mW</div></div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-header" style="justify-content: center;"><span class="stat-label">Event Response Delay</span></div>
+                    <div class="stat-content form-group-content"><div class="stat-value" id="sEventLat" style="color: #ef4444;">0 ms</div></div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-header" style="justify-content: center;"><span class="stat-label">Scheduling Overhead</span></div>
+                    <div class="stat-content form-group-content"><div class="stat-value" id="sOverhead" style="color: #10b981;">0 %</div></div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-header" style="justify-content: center;"><span class="stat-label">Max Clock Drift</span></div>
+                    <div class="stat-content form-group-content"><div class="stat-value" id="sDrift" style="color: #8b5cf6;">0 µs</div></div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-header" style="justify-content: center;"><span class="stat-label">Throughput</span></div>
+                    <div class="stat-content form-group-content"><div class="stat-value" id="sThroughput" style="color: #2563eb;">0 pps</div></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel" style="margin-bottom: 20px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <h2 style="margin: 0;">Protokol Müqayisəsi</h2>
+                <button id="btnCompare" class="btn btn-primary" style="width: auto;">Bütün Protokolları Müqayisə Et</button>
+            </div>
+            <div id="compareResults" style="display: none; overflow-x: auto;">
+                <table style="width: 100%; border-collapse: collapse; text-align: center; font-size: 0.9rem;">
+                    <thead>
+                        <tr style="background: var(--bg); border-bottom: 2px solid var(--border);">
+                            <th style="padding: 10px; border: 1px solid var(--border);">Protokol</th>
+                            <th style="padding: 10px; border: 1px solid var(--border);">Ort. Gecikmə (ms)</th>
+                            <th style="padding: 10px; border: 1px solid var(--border);">Std. Sapma (ms)</th>
+                            <th style="padding: 10px; border: 1px solid var(--border);">İtki (%)</th>
+                            <th style="padding: 10px; border: 1px solid var(--border);">Determinizm Skoru (%)</th>
+                            <th style="padding: 10px; border: 1px solid var(--border);">Min (ms)</th>
+                            <th style="padding: 10px; border: 1px solid var(--border);">Max (ms)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="compareTableBody">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="panel charts">
+            <div class="chart-wrapper">
+                <div class="chart-header" onclick="toggleFormGroup(this)">
+                    <span>Real Vaxt Gecikmə Şkalası</span>
+                    <button class="collapse-btn">▼</button>
+                </div>
+                <div class="chart-container form-group-content"><canvas id="timeChart"></canvas></div>
+            </div>
+
+            <div class="chart-wrapper" style="margin-top: 20px;">
+                <div class="chart-header" onclick="toggleFormGroup(this)">
+                    <span>Latency vs Slot</span>
+                    <button class="collapse-btn">▼</button>
+                </div>
+                <div class="chart-container form-group-content"><canvas id="slotChart"></canvas></div>
+            </div>
+
+            <div class="chart-wrapper" style="margin-top: 20px;">
+                <div class="chart-header" onclick="toggleFormGroup(this)">
+                    <span>Clock Drift Trend (µs)</span>
+                    <button class="collapse-btn">▼</button>
+                </div>
+                <div class="chart-container form-group-content"><canvas id="driftChart"></canvas></div>
+            </div>
+
+            <div class="chart-wrapper" style="margin-top: 20px;">
+                <div class="chart-header" onclick="toggleFormGroup(this)">
+                    <span>Gecikmə Paylanması (Histogram)</span>
+                    <button class="collapse-btn">▼</button>
+                </div>
+                <div class="chart-container form-group-content"><canvas id="distChart"></canvas></div>
+            </div>
+
+            <div class="chart-wrapper" style="margin-top: 20px;">
+                <div class="chart-header" onclick="toggleFormGroup(this)">
+                    <span>Sinxronizasiya Xətasının Gecikməyə Təsiri</span>
+                    <button class="collapse-btn">▼</button>
+                </div>
+                <div class="chart-container form-group-content"><canvas id="syncImpactChart"></canvas></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="toast" class="toast">Kopyalandı!</div>
+
+<script>
+const CONFIG = {
+    protocols: {
+        tsn: {
+            baseLatencyMs: 0.5,
+            jitterStdDevMs: 0.01,
+            spikeProbability: 0.1,
+            spikeMaxMs: 2,
+            packetLossPercent: 0.01,
+            comment: "IEEE 802.1 TSN – ultra-aşağı jitter, deterministik cədvəlləmə, sıfıra yaxın tıxac itkisi. Real vaxt sənaye idarəetməsi üçün idealdır."
+        },
+        ttwifi: {
+            baseLatencyMs: 15,
+            jitterStdDevMs: 0.5,
+            spikeProbability: 0.8,
+            spikeMaxMs: 25,
+            packetLossPercent: 0.2,
+            comment: "Time-Triggered Wi-Fi. TDMA slotları və saat sinxronizasiyası ilə. Klassik Wi-Fi-dan qat-qat daha deterministikdir."
+        },
+        wirelesshart: {
+            baseLatencyMs: 120,
+            jitterStdDevMs: 8,
+            spikeProbability: 1.2,
+            spikeMaxMs: 150,
+            packetLossPercent: 0.5,
+            comment: "TSCH əsaslı sənaye standartı. Vaxtla sinxronlaşdırılmış kanal dəyişməsi mesh şəbəkədə çox sabit gecikmə təmin edir."
+        },
+        isa100: {
+            baseLatencyMs: 100,
+            jitterStdDevMs: 10,
+            spikeProbability: 1.0,
+            spikeMaxMs: 120,
+            packetLossPercent: 0.4,
+            comment: "ISA100.11a – sənaye simsiz şəbəkəsi. Vaxt intervallı giriş sayəsində müdaxilələrə qarşı dayanıqlıdır."
+        },
+        lorawan_b: {
+            baseLatencyMs: 2000,
+            jitterStdDevMs: 50,
+            spikeProbability: 2.5,
+            spikeMaxMs: 400,
+            packetLossPercent: 1.5,
+            comment: "LoRaWAN Class B – planlaşdırılmış qəbul üçün beacon və ping slotları. Vaxt intervallıdır lakin daha uzun tsiklə malikdir."
+        },
+        lorawan_c: {
+            baseLatencyMs: 800,
+            jitterStdDevMs: 30,
+            spikeProbability: 1.8,
+            spikeMaxMs: 300,
+            packetLossPercent: 1.0,
+            comment: "LoRaWAN Class C – davamlı qəbul pəncərəsi. LoRa sinifləri arasında vaxtla idarə olunan ən aşağı gecikməyə malikdir."
+        },
+        tt_ethernet: {
+            baseLatencyMs: 0.2,
+            jitterStdDevMs: 0.005,
+            spikeProbability: 0.05,
+            spikeMaxMs: 1,
+            packetLossPercent: 0.001,
+            comment: "Time-Triggered Ethernet (SAE AS6802) – sabit gecikmə, mikrosaniyə səviyyəsində jitter, tamamilə deterministik."
+        }
+    }
+};
+
+let activeCfg = {};
+let logs = [];
+let isRunning = false;
+let simInterval = null;
+let cmdCounter = 0;
+let activePackages = [];
+
+// Math Utils
+let currentSlot = 0;
+
+function gaussianRandom(mean=0, stdev=1) {
+    const u = 1 - Math.random(), v = Math.random();
+    const z = Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    return z * stdev + mean;
+}
+
+class DelayQueue {
+    enqueue(cmd, cfg, callback) {
+        const isLost = Math.random() < (cfg.packetLossPercent / 100);
+        const syncErrorFactor = parseFloat(el.syncError.value)||0;
+        const syncErrorMs = syncErrorFactor / 1000;
+        const slotEffect = Math.random() * syncErrorMs;
+
+        const isUnscheduled = (cmd.id % 8 === 0);
+        let delay;
+        if (isUnscheduled) {
+            delay = cfg.baseLatencyMs * 1.5 + gaussianRandom(0, cfg.jitterStdDevMs * 2);
+        } else {
+            delay = cfg.baseLatencyMs + gaussianRandom(0, cfg.jitterStdDevMs) + slotEffect;
+        }
+
+        let isSpike = (!isUnscheduled && !isLost && Math.random() < (cfg.spikeProbability / 100));
+        if (isSpike) {
+            delay += Math.random() * cfg.spikeMaxMs;
+        }
+
+        // Simulating increasing clock drift linearly
+        const currentDriftUs = cmd.id * syncErrorFactor * 0.05 + Math.random() * syncErrorFactor;
+        delay = Math.max(0.001, delay);
+
+        activePackages.push({
+            id: cmd.id,
+            start: performance.now(),
+            delay: isLost ? 1000 : delay * 20, // simulate visibility
+            lost: isLost,
+            spike: isSpike,
+            slot: currentSlot,
+            opacity: 1
+        });
+
+        if (isLost) {
+            callback({ ...cmd, lost: true, latency: null, isSpike: false, slot: currentSlot, drift: currentDriftUs, isUnscheduled });
+            return;
+        }
+
+        setTimeout(() => {
+            callback({ ...cmd, lost: false, latency: delay, isSpike, slot: currentSlot, drift: currentDriftUs, isUnscheduled });
+        }, delay);
+    }
+}
+
+const queue = new DelayQueue();
+
+// UI Mapping
+const el = {
+    sel: document.getElementById('protocolSelect'),
+    desc: document.getElementById('protocol-desc'),
+    base: document.getElementById('baseLat'),
+    jitter: document.getElementById('jitter'),
+    loss: document.getElementById('loss'),
+    spikeProb: document.getElementById('spikeProb'),
+    spikeMax: document.getElementById('spikeMax'),
+    intMs: document.getElementById('intervalMs'),
+    slotCount: document.getElementById('slotCount'),
+    cycleTime: document.getElementById('cycleTime'),
+    nodeCount: document.getElementById('nodeCount'),
+    syncError: document.getElementById('syncError'),
+    stats: {
+        determinism: document.getElementById('sDeterminism'),
+        energy: document.getElementById('sEnergy'),
+        eventLat: document.getElementById('sEventLat'),
+        overhead: document.getElementById('sOverhead'),
+        drift: document.getElementById('sDrift'),
+        throughput: document.getElementById('sThroughput')
+    }
+};
+
+const tCtx = document.getElementById('timeChart').getContext('2d');
+const slotCtx = document.getElementById('slotChart').getContext('2d');
+const driftCtx = document.getElementById('driftChart').getContext('2d');
+const distCtx = document.getElementById('distChart').getContext('2d');
+const syncCtx = document.getElementById('syncImpactChart').getContext('2d');
+
+const tChart = new Chart(tCtx, {
+    type: 'line',
+    data: { labels: [], datasets: [{ label: 'Gecikmə (ms)', data: [], borderColor: '#2563eb', fill: false, tension: 0.1, pointRadius: 1 }] },
+    options: { responsive: true, maintainAspectRatio: false, animation: {duration: 250}, plugins: { title: { display: true, text: 'Real vaxt rejimində Gecikmə' } } }
+});
+
+const slotChart = new Chart(slotCtx, {
+    type: 'line',
+    data: { labels: [], datasets: [{ label: 'Slot Gecikməsi (ms)', data: [], borderColor: '#10b981', fill: false, tension: 0.1, pointRadius: 2 }] },
+    options: { responsive: true, maintainAspectRatio: false, animation: {duration: 250}, plugins: { title: { display: true, text: 'Slot üzrə Gecikmə' } } }
+});
+
+const driftChart = new Chart(driftCtx, {
+    type: 'line',
+    data: { labels: [], datasets: [{ label: 'Clock Drift (µs)', data: [], borderColor: '#8b5cf6', fill: false, tension: 0.1, pointRadius: 0 }] },
+    options: { responsive: true, maintainAspectRatio: false, animation: {duration: 250}, plugins: { title: { display: true, text: 'Clock Drift Trendi' } } }
+});
+
+const distChart = new Chart(distCtx, {
+    type: 'bar',
+    data: { labels: [], datasets: [{ label: 'Paket Sayı', data: [], backgroundColor: [] }] },
+    options: { responsive: true, maintainAspectRatio: false, animation: {duration: 250}, plugins: { title: { display: true, text: 'Gecikmə Paylanması (Histogram)' } }, scales: { y: { beginAtZero: true } } }
+});
+
+const syncImpactChart = new Chart(syncCtx, {
+    type: 'line',
+    data: { labels: [], datasets: [{ label: 'Gözlənilən Gecikmə (ms)', data: [], borderColor: '#dc2626', fill: false, tension: 0.1, pointRadius: 2 }] },
+    options: { responsive: true, maintainAspectRatio: false, animation: {duration: 250}, plugins: { title: { display: true, text: 'Sinxronizasiya Xətasının Gecikməyə Təsiri' } }, scales: { y: { beginAtZero: false } } }
+});
+
+function loadProtocol(pId) {
+    const p = CONFIG.protocols[pId];
+    el.desc.textContent = p.comment;
+    el.base.value = p.baseLatencyMs;
+    el.jitter.value = p.jitterStdDevMs;
+    el.loss.value = p.packetLossPercent;
+    el.spikeProb.value = p.spikeProbability;
+    el.spikeMax.value = p.spikeMaxMs;
+    updateCfg();
+    resetSimulation();
+    if(typeof updateSyncImpactChart === 'function') updateSyncImpactChart();
+}
+
+function resetSimulation() {
+    if (isRunning) {
+        clearInterval(simInterval);
+        isRunning = false;
+        const btnToggle = document.getElementById('btnToggle');
+        btnToggle.textContent = 'Simulyasiyanı Başlat';
+        btnToggle.className = 'btn btn-primary';
+    }
+    logs = []; cmdCounter = 0; activePackages = []; currentSlot = 0;
+    tChart.data.labels = []; tChart.data.datasets[0].data = [];
+    slotChart.data.labels = []; slotChart.data.datasets[0].data = [];
+    driftChart.data.labels = []; driftChart.data.datasets[0].data = [];
+    distChart.data.labels = []; distChart.data.datasets[0].data = []; distChart.data.datasets[0].backgroundColor = [];
+    tChart.update(); slotChart.update(); driftChart.update(); distChart.update();
+    if(el.stats && el.stats.determinism) {
+        el.stats.determinism.textContent = '100.00';
+        el.stats.energy.textContent = '0 mW';
+        el.stats.eventLat.textContent = '0 ms';
+        el.stats.overhead.textContent = '0 %';
+        el.stats.drift.textContent = '0 \u00B5s';
+        if (el.stats.throughput) el.stats.throughput.textContent = '0 pps';
+    }
+}
+
+function updateCfg() {
+    activeCfg = {
+        baseLatencyMs: parseFloat(el.base.value)||0,
+        jitterStdDevMs: parseFloat(el.jitter.value)||0,
+        packetLossPercent: parseFloat(el.loss.value)||0,
+        spikeProbability: parseFloat(el.spikeProb.value)||0,
+        spikeMaxMs: parseFloat(el.spikeMax.value)||0
+    };
+}
+
+[el.base, el.jitter, el.loss, el.spikeProb, el.spikeMax].forEach(i => i.addEventListener('input', updateCfg));
+el.sel.addEventListener('change', e => { loadProtocol(e.target.value); updateSyncImpactChart(); });
+el.syncError.addEventListener('input', updateSyncImpactChart);
+document.getElementById('slotCount').addEventListener('change', () => { if (!isRunning) resetSimulation(); });
+document.getElementById('nodeCount').addEventListener('change', () => { if (!isRunning) resetSimulation(); });
+document.getElementById('btnReset').addEventListener('click', () => loadProtocol(el.sel.value));
+
+function updateSyncImpactChart() {
+    const p = CONFIG.protocols[el.sel.value];
+    if(!p) return;
+    const baseLat = parseFloat(el.base.value)||0;
+
+    let labels = [];
+    let data = [];
+    for(let sync = 0; sync <= 100; sync+=10) {
+        labels.push(sync);
+        data.push(baseLat + (sync / 1000));
+    }
+    syncImpactChart.data.labels = labels;
+    syncImpactChart.data.datasets[0].data = data;
+    syncImpactChart.update();
+}
+
+document.getElementById('btnToggle').addEventListener('click', function() {
+    const interval = parseInt(el.intMs.value);
+    if (!interval || interval < 50) {
+        alert('Komanda intervalı minimum 50 ms olmalıdır!');
+        return;
+    }
+    const slots = parseInt(el.slotCount.value);
+    if (!slots || slots < 1 || slots > 256) {
+        alert('Slot sayı 1 ilə 256 arasında olmalıdır!');
+        return;
+    }
+    const nodes = parseInt(el.nodeCount.value);
+    if (!nodes || nodes < 1 || nodes > 64) {
+        alert('Node sayı 1 ilə 64 arasında olmalıdır!');
+        return;
+    }
+
+    if (isRunning) {
+        clearInterval(simInterval);
+        this.textContent = 'Simulyasiyanı Başlat';
+        this.className = 'btn btn-primary';
+        isRunning = false;
+    } else {
+        resetSimulation();
+        this.textContent = 'Simulyasiyanı Dayandır';
+        this.className = 'btn btn-danger';
+        simInterval = setInterval(() => {
+            const currentSlots = parseInt(el.slotCount.value) || 16;
+            currentSlot = (currentSlot + 1) % currentSlots;
+            queue.enqueue({ id: ++cmdCounter, sendTs: performance.now(), proto: el.sel.value }, { ...activeCfg }, onExecuted);
+        }, parseInt(el.intMs.value)||1000);
+        isRunning = true;
+    }
+});
+
+document.getElementById('btnCompare').addEventListener('click', function() {
+    const tbody = document.getElementById('compareTableBody');
+    tbody.innerHTML = '<tr><td colspan="7">Simulyasiya edilir...</td></tr>';
+    document.getElementById('compareResults').style.display = 'block';
+
+    setTimeout(() => {
+        let results = [];
+        const syncErrorFactor = parseFloat(el.syncError.value)||0;
+        const syncErrorMs = syncErrorFactor / 1000;
+
+        Object.keys(CONFIG.protocols).forEach(protoKey => {
+            const cfg = CONFIG.protocols[protoKey];
+            let protoLats = [];
+            let lostCnt = 0;
+
+            for(let i=0; i<100; i++) {
+                const isLost = Math.random() < (cfg.packetLossPercent / 100);
+                if (isLost) {
+                    lostCnt++;
+                    continue;
+                }
+                const slotEffect = Math.random() * syncErrorMs;
+                const isUnscheduled = (i % 8 === 0);
+                let delay;
+                if (isUnscheduled) {
+                    delay = cfg.baseLatencyMs * 1.5 + gaussianRandom(0, cfg.jitterStdDevMs * 2);
+                } else {
+                    delay = cfg.baseLatencyMs + gaussianRandom(0, cfg.jitterStdDevMs) + slotEffect;
+                }
+                let isSpike = (!isUnscheduled && !isLost && Math.random() < (cfg.spikeProbability / 100));
+                if (isSpike) delay += Math.random() * cfg.spikeMaxMs;
+                delay = Math.max(0.001, delay);
+                protoLats.push(delay);
+            }
+
+            let mean = 0, std = 0, min = 0, max = 0, detScore = 0;
+            if (protoLats.length > 0) {
+                const sum = protoLats.reduce((a,b)=>a+b,0);
+                mean = sum / protoLats.length;
+                std = Math.sqrt(protoLats.reduce((a,v)=>a+Math.pow(v-mean,2),0)/protoLats.length);
+                min = Math.min(...protoLats);
+                max = Math.max(...protoLats);
+                if(mean > 0) detScore = Math.max(0, (1 - (std/mean))*100);
+            }
+            const lossPct = (lostCnt / 100) * 100;
+
+            results.push({
+                name: document.querySelector('#protocolSelect option[value="'+protoKey+'"]').text,
+                mean, std, lossPct, detScore, min, max
+            });
+        });
+
+        const getBest = (arr, metric, minimize) => {
+            let sorted = [...arr].sort((a,b) => minimize ? a[metric]-b[metric] : b[metric]-a[metric]);
+            return sorted[0][metric];
+        };
+        const getWorst = (arr, metric, minimize) => {
+            let sorted = [...arr].sort((a,b) => minimize ? b[metric]-a[metric] : a[metric]-b[metric]);
+            return sorted[0][metric];
+        };
+
+        let bestMean = getBest(results, 'mean', true), worstMean = getWorst(results, 'mean', true);
+        let bestStd = getBest(results, 'std', true), worstStd = getWorst(results, 'std', true);
+        let bestLoss = getBest(results, 'lossPct', true), worstLoss = getWorst(results, 'lossPct', true);
+        let bestDet = getBest(results, 'detScore', false), worstDet = getWorst(results, 'detScore', false);
+        let bestMin = getBest(results, 'min', true), worstMin = getWorst(results, 'min', true);
+        let bestMax = getBest(results, 'max', true), worstMax = getWorst(results, 'max', true);
+
+        const c = (v, best, worst) => {
+            if (v === best) return 'background: #dcfce7;';
+            if (v === worst) return 'background: #fee2e2;';
+            return '';
+        };
+
+        tbody.innerHTML = results.map(r => `
+            <tr>
+                <td style="padding: 8px; border: 1px solid var(--border); text-align: left;">${r.name}</td>
+                <td style="padding: 8px; border: 1px solid var(--border); ${c(r.mean, bestMean, worstMean)}">${r.mean.toFixed(2)}</td>
+                <td style="padding: 8px; border: 1px solid var(--border); ${c(r.std, bestStd, worstStd)}">${r.std.toFixed(2)}</td>
+                <td style="padding: 8px; border: 1px solid var(--border); ${c(r.lossPct, bestLoss, worstLoss)}">${r.lossPct.toFixed(1)}</td>
+                <td style="padding: 8px; border: 1px solid var(--border); ${c(r.detScore, bestDet, worstDet)}">${r.detScore.toFixed(2)}</td>
+                <td style="padding: 8px; border: 1px solid var(--border); ${c(r.min, bestMin, worstMin)}">${r.min.toFixed(2)}</td>
+                <td style="padding: 8px; border: 1px solid var(--border); ${c(r.max, bestMax, worstMax)}">${r.max.toFixed(2)}</td>
+            </tr>
+        `).join('');
+    }, 100);
+});
+
+document.getElementById('btnExport').addEventListener('click', () => {
+    if (!logs.length) return alert('Veri yoxdur');
+    let csv = "id,protocol,timestamp,latency_ms,lost,spike\n";
+    logs.forEach(r => csv += `${r.id},${r.proto},${r.sendTs.toFixed(2)},${r.lost?'':r.latency.toFixed(2)},${r.lost?1:0},${r.isSpike?1:0}\n`);
+    const link = document.createElement('a');
+    link.href = encodeURI("data:text/csv;charset=utf-8," + csv);
+    link.download = "sim_results.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+});
+
+function onExecuted(res) {
+    logs.push(res);
+    if (logs.length > 2000) logs.shift(); // prevent OOM
+    updateUITargets();
+}
+
+let uiTimer = null;
+function updateUITargets() {
+    if (uiTimer) return;
+    uiTimer = setTimeout(() => {
+        uiTimer = null;
+        const total = logs.length;
+        if (!total) return;
+        const succ = logs.filter(l => !l.lost);
+        if (succ.length === 0) return;
+
+        const lats = succ.map(l => l.latency).sort((a,b) => a-b);
+        const sum = lats.reduce((a,b)=>a+b,0);
+        const mean = sum/lats.length;
+        const std = Math.sqrt(lats.reduce((a,v)=>a+Math.pow(v-mean,2),0)/lats.length);
+
+        let detScore = 100;
+        if (mean > 0) detScore = Math.max(0, (1 - (std / mean)) * 100);
+        el.stats.determinism.textContent = detScore.toFixed(2);
+
+        const slots = parseInt(el.slotCount.value) || 16;
+        const nodes = parseInt(el.nodeCount.value) || 8;
+
+        // Calculate Energy
+        const protocolEnergyMap = {
+            tsn: 120, ttwifi: 280, wirelesshart: 35,
+            isa100: 40, lorawan_b: 15, lorawan_c: 25, tt_ethernet: 100
+        };
+        const baseEnergy = protocolEnergyMap[el.sel.value] || 100;
+        const energyMw = baseEnergy + (nodes * 3.2) + (slots * 0.8);
+        el.stats.energy.textContent = energyMw.toFixed(1) + ' mW';
+
+        // Scheduling Overhead
+        const guardTime = (parseFloat(el.syncError.value) / 1000) || 0.005;
+        const slotDuration = (parseFloat(el.cycleTime.value) / slots) || 1;
+        const overheadPct = Math.min(99, (guardTime / slotDuration) * 100 * slots);
+        el.stats.overhead.textContent = overheadPct.toFixed(1) + ' %';
+
+        // Event Response Delay
+        const events = succ.filter(l => l.isUnscheduled);
+        if (events.length > 0) {
+            el.stats.eventLat.textContent = events[events.length-1].latency.toFixed(2) + ' ms';
+        }
+
+        // Max Clock Drift
+        el.stats.drift.textContent = logs[logs.length-1].drift.toFixed(2) + ' µs';
+
+        // Throughput
+        const now = performance.now();
+        const recentSucc = succ.filter(l => (now - l.sendTs) <= 1000);
+        if(el.stats.throughput) el.stats.throughput.textContent = recentSucc.length + ' pps';
+
+        const rec = succ.slice(-50);
+        const allRec = logs.slice(-200);
+
+        tChart.data.labels = rec.map(r => r.id);
+        tChart.data.datasets[0].data = rec.map(r => r.latency);
+        tChart.update();
+
+        slotChart.data.labels = rec.map(r => 'S' + r.slot);
+        slotChart.data.datasets[0].data = rec.map(r => r.latency);
+        slotChart.update();
+
+        driftChart.data.labels = allRec.map(r => r.id);
+        driftChart.data.datasets[0].data = allRec.map(r => r.drift);
+        driftChart.update();
+
+        // Gecikmə Paylanması (Histogram)
+        const bins = 10;
+        const minL = lats[0] || 0;
+        const maxL = lats[lats.length-1] || 1;
+        const bw = (maxL - minL) / bins || 1;
+        const distData = new Array(bins).fill(0);
+        const distLabels = [];
+        for(let i=0; i<bins; i++) distLabels.push((minL + i*bw).toFixed(1));
+
+        lats.forEach(l => {
+            let idx = Math.floor((l - minL) / bw);
+            if (idx >= bins) idx = bins - 1;
+            distData[idx]++;
+        });
+
+        const colors = distData.map((_, i) => {
+            const h = 120 - (120 * (i / (Math.max(1, bins - 1)))); // 120 (green) to 0 (red)
+            return `hsl(${h}, 70%, 60%)`;
+        });
+
+        distChart.data.labels = distLabels;
+        distChart.data.datasets[0].data = distData;
+        distChart.data.datasets[0].backgroundColor = colors;
+        distChart.update();
+
+    }, 200);
+}
+
+// Copy Code Dropdown logic
+document.getElementById('btnDropdown').addEventListener('click', function(e) {
+    document.getElementById('myDropdown').classList.toggle('show');
+});
+
+window.onclick = function(event) {
+    if (!event.target.matches('.dropdown-btn')) {
+        let dropdowns = document.getElementsByClassName("dropdown-content");
+        for (let i = 0; i < dropdowns.length; i++) {
+            let openDropdown = dropdowns[i];
+            if (openDropdown.classList.contains('show')) {
+                openDropdown.classList.remove('show');
+            }
+        }
+    }
+}
+
+function showToast(msg) {
+    const toast = document.getElementById('toast');
+    toast.textContent = msg;
+    toast.className = "toast show-toast";
+    setTimeout(() => { toast.className = "toast"; }, 3000);
+}
+
+function generateCodeSnippet(lang) {
+    const bl = parseFloat(document.getElementById('baseLat').value) || 0;
+    const j = parseFloat(document.getElementById('jitter').value) || 0;
+    const lp = parseFloat(document.getElementById('loss').value) || 0;
+    const sp = parseFloat(document.getElementById('spikeProb').value) || 0;
+    const sm = parseFloat(document.getElementById('spikeMax').value) || 0;
+
+    if (lang === 'c') {
+        return `// C Dilində IoT Simulyasiyası
+#include <stdlib.h>
+#include <math.h>
+
+#define PI 3.14159265358979323846
+
+double random_uniform() {
+    return (double)rand() / (double)RAND_MAX;
+}
+
+double random_normal(double mean, double stddev) {
+    double u = 1.0 - random_uniform();
+    double v = random_uniform();
+    double z = sqrt(-2.0 * log(u)) * cos(2.0 * PI * v);
+    return z * stddev + mean;
+}
+
+// Returns -1.0 if packet is lost
+double simulate_delay() {
+    double base_latency = ${bl};
+    double jitter_std = ${j};
+    double loss_percent = ${lp};
+    double spike_prob = ${sp};
+    double spike_max = ${sm};
+
+    if (random_uniform() < loss_percent / 100.0) {
+        return -1.0;
+    }
+
+    double delay = base_latency + random_normal(0.0, jitter_std);
+
+    if (random_uniform() < spike_prob / 100.0) {
+        delay += random_uniform() * spike_max;
+    }
+
+    return delay > 1.0 ? delay : 1.0;
+}`;
+    } else if (lang === 'cpp') {
+        return `// C++ Dilində IoT Simulyasiyası
+#include <random>
+#include <algorithm>
+#include <optional>
+
+std::optional<double> simulateDelay() {
+    double baseLatency = ${bl};
+    double jitterStd = ${j};
+    double lossPercent = ${lp};
+    double spikeProb = ${sp};
+    double spikeMax = ${sm};
+
+    thread_local std::mt19937 gen{std::random_device{}()};
+    std::uniform_real_distribution<double> uniform(0.0, 1.0);
+    std::normal_distribution<double> normal(0.0, jitterStd);
+
+    if (uniform(gen) < lossPercent / 100.0) {
+        return std::nullopt; // Packet lost
+    }
+
+    double delay = baseLatency + normal(gen);
+
+    if (uniform(gen) < spikeProb / 100.0) {
+        delay += uniform(gen) * spikeMax;
+    }
+
+    return std::max(1.0, delay);
+}`;
+    } else if (lang === 'csharp') {
+        return `// C# Dilində IoT Simulyasiyası
+using System;
+
+public class IoTSimulation {
+    private static readonly Random random = new Random();
+
+    public static double? SimulateDelay() {
+        double baseLatency = ${bl};
+        double jitterStd = ${j};
+        double lossPercent = ${lp};
+        double spikeProb = ${sp};
+        double spikeMax = ${sm};
+
+        if (random.NextDouble() < lossPercent / 100.0) {
+            return null; // Packet lost
+        }
+
+        double u1 = 1.0 - random.NextDouble();
+        double u2 = random.NextDouble();
+        double z = Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Cos(2.0 * Math.PI * u2);
+        double delay = baseLatency + z * jitterStd;
+
+        if (random.NextDouble() < spikeProb / 100.0) {
+            delay += random.NextDouble() * spikeMax;
+        }
+
+        return Math.Max(1.0, delay);
+    }
+}`;
+    } else if (lang === 'java') {
+        return `// Java Dilində IoT Simulyasiyası
+import java.util.Random;
+
+public class IoTSimulation {
+    private static final Random random = new Random();
+
+    public static Double simulateDelay() {
+        double baseLatency = ${bl};
+        double jitterStd = ${j};
+        double lossPercent = ${lp};
+        double spikeProb = ${sp};
+        double spikeMax = ${sm};
+
+        if (random.nextDouble() < lossPercent / 100.0) {
+            return null; // Packet lost
+        }
+
+        double delay = baseLatency + random.nextGaussian() * jitterStd;
+
+        if (random.nextDouble() < spikeProb / 100.0) {
+            delay += random.nextDouble() * spikeMax;
+        }
+
+        return Math.max(1.0, delay);
+    }
+}`;
+    } else if (lang === 'javascript') {
+        return `// JavaScript Dilində IoT Simulyasiyası
+function simulateDelay() {
+    const baseLatency = ${bl};
+    const jitterStd = ${j};
+    const lossPercent = ${lp};
+    const spikeProb = ${sp};
+    const spikeMax = ${sm};
+
+    if (Math.random() < lossPercent / 100.0) {
+        return null; // Packet lost
+    }
+
+    const u = 1 - Math.random();
+    const v = Math.random();
+    const z = Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+
+    let delay = baseLatency + z * jitterStd;
+
+    if (Math.random() < spikeProb / 100.0) {
+        delay += Math.random() * spikeMax;
+    }
+
+    return Math.max(1, delay);
+}`;
+    } else if (lang === 'python') {
+        return `# Python Dilində IoT Simulyasiyası
+import random
+
+def simulate_delay():
+    base_latency = ${bl}
+    jitter_std = ${j}
+    loss_percent = ${lp}
+    spike_prob = ${sp}
+    spike_max = ${sm}
+
+    if random.random() < loss_percent / 100.0:
+        return None # Packet lost
+
+    delay = base_latency + random.gauss(0, jitter_std)
+
+    if random.random() < spike_prob / 100.0:
+        delay += random.random() * spike_max
+
+    return max(1.0, delay)`;
+    }
+    return '';
+}
+
+document.querySelectorAll('.dropdown-content a').forEach(a => {
+    a.addEventListener('click', function(e) {
+        e.preventDefault();
+        const langCode = this.getAttribute('data-lang');
+        const code = generateCodeSnippet(langCode);
+        navigator.clipboard.writeText(code).then(() => {
+            showToast(`${this.textContent} mənbə kodu kopyalandı!`);
+        });
+    });
+});
+
+function toggleFormGroup(headerEl) {
+    const contentEl = headerEl.nextElementSibling;
+    const btnEl = headerEl.querySelector('.collapse-btn');
+    if (contentEl.classList.contains('hidden')) {
+        contentEl.classList.remove('hidden');
+        btnEl.textContent = '▼';
+    } else {
+        contentEl.classList.add('hidden');
+        btnEl.textContent = '▲';
+    }
+}
+
+// Animation Render Loop
+const animCanvas = document.getElementById('animCanvas');
+const aCtx = animCanvas.getContext('2d');
+const sCanvas = document.getElementById('scheduleCanvas');
+const sCtx = sCanvas.getContext('2d');
+
+function renderAnimation() {
+    const w = animCanvas.clientWidth;
+    const h = animCanvas.height;
+    if (animCanvas.width !== w) animCanvas.width = w;
+
+    aCtx.clearRect(0, 0, w, h);
+
+    // Draw track
+    aCtx.strokeStyle = '#e2e8f0';
+    aCtx.lineWidth = 2;
+    aCtx.setLineDash([5, 5]);
+    aCtx.beginPath();
+    aCtx.moveTo(50, h/2);
+    aCtx.lineTo(w - 50, h/2);
+    aCtx.stroke();
+    aCtx.setLineDash([]);
+
+    // Draw Nodes
+    aCtx.fillStyle = '#64748b';
+    aCtx.beginPath(); aCtx.arc(40, h/2, 16, 0, Math.PI*2); aCtx.fill();
+    aCtx.fillStyle = '#2563eb';
+    aCtx.beginPath(); aCtx.arc(w - 40, h/2, 16, 0, Math.PI*2); aCtx.fill();
+
+    aCtx.fillStyle = '#0f172a';
+    aCtx.font = '11px sans-serif';
+    aCtx.textAlign = 'center';
+    aCtx.fillText('Göndərən', 40, h/2 + 32);
+    aCtx.fillText('Qəbuledici', w - 40, h/2 + 32);
+
+    const now = performance.now();
+    for (let i = activePackages.length - 1; i >= 0; i--) {
+        const p = activePackages[i];
+        const elapsed = now - p.start;
+        let progress = elapsed / p.delay;
+
+        if (p.lost) {
+            if (progress > 0.45) {
+                progress = 0.45 + (progress - 0.45) * 0.1;
+                p.opacity -= 0.03;
+            }
+        } else if (progress >= 1) {
+            progress = 1;
+            p.opacity -= 0.08;
+        }
+
+        if (p.opacity > 0) {
+            const x = 56 + (progress * (w - 112));
+            aCtx.globalAlpha = p.opacity;
+            aCtx.beginPath();
+            aCtx.arc(x, h/2, 7, 0, Math.PI*2);
+            if (p.lost) aCtx.fillStyle = '#ef4444';
+            else if (p.spike) aCtx.fillStyle = '#f59e0b';
+            else aCtx.fillStyle = '#10b981';
+            aCtx.fill();
+            aCtx.globalAlpha = 1.0;
+        } else {
+            activePackages.splice(i, 1);
+        }
+    }
+
+    // Schedule Canvas implementation
+    const sw = sCanvas.clientWidth;
+    const sh = sCanvas.height;
+    if (sCanvas.width !== sw) sCanvas.width = sw;
+    sCtx.clearRect(0, 0, sw, sh);
+    const slots = parseInt(el.slotCount.value) || 16;
+    const nodes = parseInt(el.nodeCount.value) || 8;
+    const slotWidth = sw / Math.max(1, slots);
+
+    for (let s = 0; s < slots; s++) {
+        const x = s * slotWidth;
+        const nodeIdx = s % Math.max(1, nodes);
+
+        sCtx.fillStyle = (s === currentSlot && isRunning) ? '#dbeafe' : '#f8fafc';
+        sCtx.fillRect(x, 0, slotWidth, sh);
+        sCtx.strokeStyle = '#e2e8f0';
+        sCtx.strokeRect(x, 0, slotWidth, sh);
+
+        if (slotWidth > 15) {
+            sCtx.fillStyle = (s === currentSlot && isRunning) ? '#2563eb' : '#64748b';
+            sCtx.font = '10px sans-serif';
+            sCtx.textAlign = 'center';
+            sCtx.fillText('N' + (nodeIdx + 1), x + slotWidth/2, sh/2 + 4);
+        }
+    }
+
+    requestAnimationFrame(renderAnimation);
+}
+requestAnimationFrame(renderAnimation);
+
+loadProtocol('tsn');
+</script>
+</body>
+</html>
